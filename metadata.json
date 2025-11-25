@@ -1,0 +1,4 @@
+{
+  "name": "QuantSim Pro",
+  "description": "A real-time cryptocurrency futures trading simulation bot using Binance WebSocket data to execute a Universal Crossover strategy with 100x leverage."
+}
