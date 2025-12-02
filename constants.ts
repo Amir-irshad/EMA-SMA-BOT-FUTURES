@@ -1,4 +1,3 @@
-// file: constants.ts
 import { CoinSymbol, TradeConfig } from './types';
 
 export const MONITORED_ASSETS = [CoinSymbol.BTC, CoinSymbol.ETH, CoinSymbol.SOL];
@@ -11,8 +10,7 @@ export const DEFAULT_CONFIG: TradeConfig = {
 };
 
 // Pine Script Settings
-export const MA_FAST_PERIOD = 9; 
+export const MA_FAST_PERIOD = 9;
 export const MA_SLOW_PERIOD = 21;
 
-// --- IMPORTANT: CHANGE THIS TO 15m ---
-export const TIMEFRAME = '15m';
+export const TIMEFRAME = '15m'; // Fixed at 15m

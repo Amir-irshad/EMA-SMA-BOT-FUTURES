@@ -1,134 +1,134 @@
 import React from 'react';
-import { BotState, CoinSymbol, PositionType, BotStatus } from '../types';
-import { formatCurrency, formatPct } from '../utils/indicators';
-import { TrendingUp, TrendingDown, Activity, Clock } from 'lucide-react';
+import { BotState, PositionType } from '../types';
+import { MONITORED_ASSETS, MA_FAST_PERIOD, MA_SLOW_PERIOD } from '../constants';
+import { formatCurrency } from '../utils/indicators';
+import { TrendingUp, TrendingDown, Activity, XCircle, Search, ArrowRight, Loader2 } from 'lucide-react';
 
 interface AssetTableProps {
   botState: BotState;
+  onClose: (symbol: string) => void;
 }
 
-export const AssetTable: React.FC<AssetTableProps> = ({ botState }) => {
-  const assets = [CoinSymbol.BTC, CoinSymbol.ETH, CoinSymbol.SOL];
-
-  const getStatusColor = (status: BotStatus) => {
-    switch (status) {
-      case BotStatus.IN_LONG: return 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20';
-      case BotStatus.IN_SHORT: return 'text-rose-400 bg-rose-500/10 border-rose-500/20';
-      case BotStatus.WAITING: return 'text-amber-400 bg-amber-500/10 border-amber-500/20';
-      default: return 'text-slate-400 bg-slate-500/10 border-slate-500/20';
-    }
-  };
-
-  const getRowData = (symbol: CoinSymbol) => {
-    const market = botState.marketData[symbol];
-    const position = botState.positions[symbol];
-    const price = market?.price || 0;
-    
-    let status = BotStatus.MONITORING;
-    let pnl = 0;
-    let pnlPct = 0;
-    let entry = 0;
-
-    if (position) {
-      status = position.type === PositionType.LONG ? BotStatus.IN_LONG : BotStatus.IN_SHORT;
-      entry = position.entryPrice;
-      const rawPnl = position.type === PositionType.LONG 
-        ? (price - entry) * position.quantity
-        : (entry - price) * position.quantity;
-      
-      pnl = rawPnl;
-      // PnL % based on Initial Margin
-      pnlPct = (rawPnl / position.initialMargin) * 100;
-    } else if (market?.fastMA && market?.slowMA) {
-        // If we have data but no position, we are waiting for a cross
-        status = BotStatus.WAITING;
-    }
-
-    return { symbol, price, status, pnl, pnlPct, entry, market };
-  };
-
+export const AssetTable: React.FC<AssetTableProps> = ({ botState, onClose }) => {
   return (
-    <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-xl flex-1 flex flex-col min-h-[300px]">
-      <div className="p-4 border-b border-slate-800 flex items-center justify-between">
-        <h2 className="text-lg font-bold text-slate-100 flex items-center gap-2">
-            <Activity className="w-5 h-5 text-cyan-500" />
-            Asset Monitoring
-        </h2>
-        <span className="text-xs text-slate-500 bg-slate-800 px-2 py-1 rounded">Live Data: Binance WebSocket</span>
+    <div className="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden shadow-lg flex flex-col h-full">
+      <div className="p-4 border-b border-slate-800 flex items-center gap-2 bg-slate-900/50">
+        <Activity className="w-5 h-5 text-cyan-400" />
+        <h2 className="font-bold text-white tracking-wide">Asset Monitoring</h2>
+        <span className="ml-auto text-xs bg-slate-800 text-slate-400 px-2 py-1 rounded">
+          Live Data: Binance API
+        </span>
       </div>
       
-      <div className="overflow-x-auto flex-1">
+      <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="bg-slate-950/50 text-slate-400 text-xs uppercase tracking-wider">
-              <th className="p-4 font-medium">Asset</th>
-              <th className="p-4 font-medium text-right">Current Price</th>
-              <th className="p-4 font-medium text-center">Indicators (Fast/Slow)</th>
-              <th className="p-4 font-medium text-center">Bot Status</th>
-              <th className="p-4 font-medium text-right">Entry Price</th>
-              <th className="p-4 font-medium text-right">Unrealized PnL</th>
+            <tr className="bg-slate-950/50 text-xs uppercase text-slate-500 font-semibold tracking-wider border-b border-slate-800">
+              <th className="p-4">Asset</th>
+              <th className="p-4 text-right">Price (Mark)</th>
+              <th className="p-4 text-center">Bot Status</th>
+              <th className="p-4 text-right">Entry Price</th>
+              <th className="p-4 text-right">Unrealized PnL (ROI)</th>
+              <th className="p-4 text-center">Action</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-800">
-            {assets.map((symbol) => {
-              const { price, status, pnl, pnlPct, entry, market } = getRowData(symbol);
+          <tbody className="divide-y divide-slate-800/50 text-sm">
+            {MONITORED_ASSETS.map((symbol) => {
+              const pos = botState.positions[symbol];
+              const market = botState.marketData[symbol];
               
+              // 1. USE MARK PRICE (Strictly match Binance PnL logic)
+              const displayPrice = pos ? pos.markPrice : (market?.price || 0);
+
+              const fastMA = market?.fastMA || 0;
+              const slowMA = market?.slowMA || 0;
+              const isBullish = fastMA > slowMA;
+
+              // 2. USE API PNL DIRECTLY (Fixes the Mismatch)
+              // We do NOT calculate it locally. We take exactly what Binance says.
+              const pnlValue = pos ? Number(pos.unRealizedProfit) : 0;
+              
+              // Calculate ROI only for display, using API data
+              let roePct = 0;
+              if (pos) {
+                  // Binance Formula: PnL / (Entry * Qty / Lev)
+                  const initialMargin = (pos.entryPrice * pos.quantity) / (pos.leverage || 20);
+                  if (initialMargin > 0) roePct = (pnlValue / initialMargin) * 100;
+              }
+
               return (
                 <tr key={symbol} className="hover:bg-slate-800/30 transition-colors">
                   <td className="p-4">
                     <div className="flex items-center gap-3">
-                        <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-[10px] ${
-                            symbol === CoinSymbol.BTC ? 'bg-orange-500/20 text-orange-500' :
-                            symbol === CoinSymbol.ETH ? 'bg-indigo-500/20 text-indigo-500' :
-                            'bg-teal-500/20 text-teal-500'
-                        }`}>
-                            {symbol.substring(0, 3)}
-                        </div>
-                        <span className="font-semibold text-slate-200">{symbol}</span>
+                      <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-xs ${
+                        symbol.includes('BTC') ? 'bg-orange-500/20 text-orange-500' :
+                        symbol.includes('ETH') ? 'bg-indigo-500/20 text-indigo-500' :
+                        'bg-teal-500/20 text-teal-500'
+                      }`}>
+                        {symbol.replace('USDT', '')}
+                      </div>
+                      <div>
+                        <p className="font-bold text-slate-200">{symbol}</p>
+                        {pos && <p className="text-xs text-slate-500">Lev: {pos.leverage}x</p>}
+                      </div>
                     </div>
                   </td>
+
                   <td className="p-4 text-right font-mono text-slate-300">
-                    {price > 0 ? formatCurrency(price) : <span className="text-slate-600">Loading...</span>}
+                    {displayPrice > 0 ? formatCurrency(displayPrice) : <Loader2 className="w-3 h-3 animate-spin inline" />}
                   </td>
+
                   <td className="p-4 text-center">
-                    <div className="flex flex-col items-center justify-center text-xs space-y-1">
-                        {market?.fastMA && market?.slowMA ? (
-                             <>
-                                <div className="flex items-center gap-2">
-                                    <span className="text-cyan-400 font-mono">EMA(9): {market.fastMA.toFixed(2)}</span>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                    <span className="text-purple-400 font-mono">SMA(21): {market.slowMA.toFixed(2)}</span>
-                                </div>
-                             </>
-                        ) : (
-                            <span className="text-slate-600 animate-pulse">Calculating...</span>
-                        )}
-                    </div>
+                    {pos ? (
+                        <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border ${
+                            pos.type === PositionType.LONG 
+                            ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' 
+                            : 'bg-rose-500/10 text-rose-400 border-rose-500/20'
+                        }`}>
+                            {pos.type === PositionType.LONG ? <TrendingUp className="w-3 h-3"/> : <TrendingDown className="w-3 h-3"/>}
+                            {pos.type}
+                        </div>
+                    ) : botState.isRunning && fastMA > 0 ? (
+                        <div className="flex flex-col items-center gap-1">
+                             <div className="flex items-center gap-1.5 text-xs text-slate-300 bg-slate-800/50 px-2 py-0.5 rounded border border-slate-700/50">
+                                 <Search className="w-3 h-3 text-cyan-400 animate-pulse" />
+                                 <span>Scanning</span>
+                             </div>
+                             <div className="flex items-center gap-2 text-[10px] font-mono mt-1 opacity-70">
+                                <span className={isBullish ? 'text-emerald-400' : 'text-slate-400'}>E:{fastMA.toFixed(1)}</span>
+                                <ArrowRight className="w-3 h-3 text-slate-600" />
+                                <span className={!isBullish ? 'text-rose-400' : 'text-slate-400'}>S:{slowMA.toFixed(1)}</span>
+                             </div>
+                        </div>
+                    ) : <span className="text-slate-500 text-xs">Waiting...</span>}
                   </td>
-                  <td className="p-4 text-center">
-                    <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border ${getStatusColor(status)}`}>
-                        {status === BotStatus.MONITORING && <Clock className="w-3 h-3" />}
-                        {status === BotStatus.IN_LONG && <TrendingUp className="w-3 h-3" />}
-                        {status === BotStatus.IN_SHORT && <TrendingDown className="w-3 h-3" />}
-                        {status}
-                    </span>
-                  </td>
+
                   <td className="p-4 text-right font-mono text-slate-400">
-                    {entry > 0 ? formatCurrency(entry) : '-'}
+                    {pos ? formatCurrency(pos.entryPrice) : '-'}
                   </td>
+
                   <td className="p-4 text-right">
-                    {entry > 0 ? (
+                    {pos ? (
                         <div className="flex flex-col items-end">
-                            <span className={`font-bold ${pnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                                {pnl >= 0 ? '+' : ''}{formatCurrency(pnl)}
+                            {/* STRICT MATCH: Shows API value, not calculated value */}
+                            <span className={`font-bold ${pnlValue >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                {pnlValue >= 0 ? '+' : ''}{formatCurrency(pnlValue)}
                             </span>
-                            <span className={`text-xs ${pnlPct >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
-                                {formatPct(pnlPct)}
+                            <span className={`text-xs ${roePct >= 0 ? 'text-emerald-500' : 'text-rose-500'}`}>
+                                ({roePct.toFixed(2)}%)
                             </span>
                         </div>
-                    ) : (
-                        <span className="text-slate-600">-</span>
+                    ) : <span className="text-slate-600">-</span>}
+                  </td>
+
+                  <td className="p-4 text-center">
+                    {pos && (
+                        <button 
+                            onClick={() => onClose(symbol)}
+                            className="bg-red-500/20 hover:bg-red-500/40 text-red-500 border border-red-500/50 p-2 rounded-lg transition-colors flex items-center justify-center mx-auto"
+                        >
+                            <XCircle className="w-4 h-4" />
+                        </button>
                     )}
                   </td>
                 </tr>

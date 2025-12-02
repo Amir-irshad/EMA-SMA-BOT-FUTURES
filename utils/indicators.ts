@@ -7,22 +7,26 @@ export const calculateSMA = (data: Candle[], period: number): number | null => {
   return sum / period;
 };
 
-export const calculateEMA = (data: Candle[], period: number, prevEMA: number | null = null): number | null => {
-  if (data.length === 0) return null;
-  
-  const currentPrice = data[data.length - 1].close;
+// TRADINGVIEW-COMPATIBLE EMA (SMA Seed)
+export const calculateEMA = (data: Candle[], period: number): number | null => {
+  if (data.length < period) return null;
+
   const k = 2 / (period + 1);
 
-  if (prevEMA === null) {
-    // If no previous EMA, use SMA as the starting point if we have enough data
-    if (data.length >= period) {
-       return calculateSMA(data, period);
-    }
-    // Fallback for very first calculation if strictly needed, though usually we wait
-    return currentPrice;
+  // 1. Initialize using SMA of first N candles
+  let sum = 0;
+  for (let i = 0; i < period; i++) {
+    sum += data[i].close;
+  }
+  let ema = sum / period;
+
+  // 2. Loop remaining candles to stabilize the EMA line
+  for (let i = period; i < data.length; i++) {
+    const currentPrice = data[i].close;
+    ema = (currentPrice * k) + (ema * (1 - k));
   }
 
-  return (currentPrice - prevEMA) * k + prevEMA;
+  return ema;
 };
 
 export const formatCurrency = (value: number) => {
